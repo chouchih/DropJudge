@@ -1,0 +1,47 @@
+{
+  "record_type": "actual_local_vllm_launch",
+  "launch_pid": 114613,
+  "actual_launch_command": [
+    "/root/autodl-tmp/DropJudge_V4_work/e0_admission_20261111_2001/vlm_env/bin/python",
+    "/root/autodl-tmp/DropJudge_V4_work/e0_admission_20261111_2001/vlm_env/bin/vllm",
+    "serve",
+    "/root/DropJudge_V4_E1_model_cache_20261112/models/qwen3vl_8b",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8000",
+    "--served-model-name",
+    "qwen3vl_8b",
+    "--max-model-len",
+    "8192",
+    "--limit-mm-per-prompt",
+    "{\"image\":2,\"video\":0}",
+    "--revision",
+    "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+    "--tokenizer-revision",
+    "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+    "--code-revision",
+    "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b"
+  ],
+  "actual_launch_environment_allowlist": {
+    "CUDA_VISIBLE_DEVICES": "0",
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "VLLM_NO_USAGE_STATS": "1"
+  },
+  "model_path": "/root/DropJudge_V4_E1_model_cache_20261112/models/qwen3vl_8b",
+  "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "served_model_name": "qwen3vl_8b",
+  "host": "127.0.0.1",
+  "port": 8000,
+  "base_url": "http://127.0.0.1:8000/v1",
+  "vllm_version": "0.12.0",
+  "health_check": {
+    "http_status": 200,
+    "served_models": [
+      "qwen3vl_8b"
+    ]
+  },
+  "captured_at_utc": "2026-12-14T07:04:34.526064+00:00"
+}

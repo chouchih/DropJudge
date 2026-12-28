@@ -1,0 +1,159 @@
+{
+  "status": "S_CANDIDATE_FROZEN_EXTERNAL_DATA_PREFLIGHT_ONLY",
+  "date": "2026-12-11",
+  "source_zip": "DropJudge_ClassSplit_E2_1p0_Train_20261211.zip",
+  "source_zip_sha256": "a8fb14cbd4aaef75c62aeaf2ce613336628ef12b4b1658ae7eca5b5bb731475f",
+  "model": "qwen3vl_8b",
+  "revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "temperature": 0.0,
+  "max_tokens": 1024,
+  "D1_threshold": 0.1524452418088913,
+  "P1_global_veto_threshold": 0.05,
+  "P1_c": 0.0,
+  "router": {
+    "candidate_id": "small_low_conf_priority_v2_margin_threshold=0p04_small_object_area_ratio_4r_squared=0p005_boundary_gap_over_r=0p05_minimum_error_score=2_first_round_review_budget=0p1",
+    "grid_order": 400,
+    "weight_profile": "small_low_conf_priority",
+    "weights": {
+      "presence_disagreement": 1,
+      "class_disagreement": 1,
+      "low_conf_evidence": 3,
+      "small_object": 3,
+      "circle_boundary": 2,
+      "crop_padding": 1,
+      "image_quality": 1,
+      "margin": 1
+    },
+    "params": {
+      "margin_threshold": 0.04,
+      "small_object_area_ratio_4r_squared": 0.005,
+      "boundary_gap_over_r": 0.05,
+      "minimum_error_score": 2,
+      "first_round_review_budget": 0.1
+    },
+    "gate_feasible": true
+  },
+  "prompt_schema": {
+    "J": {
+      "prompt": "Two images from the same aerial frame: Image 1 overview and Image 2 zoom. The red circle marks the query area. Use pixels only; partial overlap counts. Do not assess terrain or landing safety. Use unsure if the relevant category cannot be assessed. Return only the required JSON. Assess each category independently. Is any person at least partly inside the red circle? Is any vehicle (bicycle, car, van, truck, tricycle, awning-tricycle, bus, motorcycle or other vehicle) at least partly inside the red circle? Return people and vehicle, each yes, no or unsure. Both can be yes.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "people": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unsure"
+            ]
+          },
+          "vehicle": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unsure"
+            ]
+          }
+        },
+        "required": [
+          "people",
+          "vehicle"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "S-H": {
+      "prompt": "Two images from the same aerial frame: Image 1 overview and Image 2 zoom. The red circle marks the query area. Use pixels only; partial overlap counts. Do not assess terrain or landing safety. Use unsure if the relevant category cannot be assessed. Return only the required JSON. Is any person (pedestrian or other person, including a rider if a person is visible) at least partly inside the red circle? Judge only people, not vehicle occupancy. Return answer yes, no or unsure.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unsure"
+            ]
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "S-V": {
+      "prompt": "Two images from the same aerial frame: Image 1 overview and Image 2 zoom. The red circle marks the query area. Use pixels only; partial overlap counts. Do not assess terrain or landing safety. Use unsure if the relevant category cannot be assessed. Return only the required JSON. Is any vehicle (bicycle, car, van, truck, tricycle, awning-tricycle, bus, motorcycle or other vehicle) at least partly inside the red circle? Judge only vehicles, not human occupancy. Return answer yes, no or unsure.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "answer": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "unsure"
+            ]
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "S_composition": "D1 NONPASS stays; unselected D1 PASS stays; selected D1 PASS with frozen P1 global detector veto -> NONPASS; otherwise either specialist yes -> NONPASS, both no -> PASS, else CONFIRM. Do not skip specialist calls on detector veto in experimental comparison.",
+  "training_reference_only": {
+    "ids_sha": "c1de83c9d53c969ba1549e41109404d57699aae6d750d72d05e54e1370127063",
+    "note": "Train 150 IDs are historical only, not external IDs. run_e2_train_reference.py is Train-bound; never bypass gates."
+  },
+  "external_model_budget_authorized": 0,
+  "references": {
+    "e2_core.py": {
+      "sha256": "0ab36dca10e9d1092600fcc53cef7987645cda81f1852de3575b4590d3a4ae79",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/source/extracted/DropJudge_ClassSplit_E2_1.0/e2_core.py"
+    },
+    "run_e2_train_reference.py": {
+      "sha256": "60b1c0abc9854d1c181cd5ce97612ba6985601af65642accb868c610320929ba",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/source/extracted/DropJudge_ClassSplit_E2_1.0/run_e2.py"
+    },
+    "code3/core.py": {
+      "sha256": "6c2ecd6f9f0c2387aeeb147ffd90d5f41053301470dc5db4619ed4d2c4d5722d",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/source/extracted/DropJudge_ClassSplit_E2_1.0/code3_original/code3/core.py"
+    },
+    "code3/runners.py": {
+      "sha256": "0280e2fa32c35b5894bd825347459d95da905a981c2361e0b7318d03f7ce360f",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/source/extracted/DropJudge_ClassSplit_E2_1.0/code3_original/code3/runners.py"
+    },
+    "code3/qsvr_router.py": {
+      "sha256": "5ed7c3e9ca4e56d5a1d87119f9abe915bf971ef9e098af4c2182a6aafbd33ff6",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/source/extracted/DropJudge_ClassSplit_E2_1.0/code3_original/code3/qsvr_router.py"
+    },
+    "code3/qsvr_v2_router.py": {
+      "sha256": "99b17452f07b4138f3027621ee85f04682ae73badc09a38f9c628eb417df2ba9",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/source/extracted/DropJudge_ClassSplit_E2_1.0/code3_original/code3/qsvr_v2_router.py"
+    },
+    "QSVR_V3_FROZEN_ROUTER.json": {
+      "sha256": "9f5075b1fe16d0f8527c67bb51004a729c0483451d23fe2bda973865b68b06ac",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/source/extracted/DropJudge_ClassSplit_E2_1.0/code3_original/reference/QSVR_V3_FROZEN_ROUTER.json"
+    },
+    "TRAIN_RUN_CONTRACT.json": {
+      "sha256": "5933e99991654aff6231e8253a88df412b9ed905b1c63790afa94e5d7384fd69",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/results/e2_run/RUN_CONTRACT.json"
+    },
+    "TRAIN_ACTUAL_LAUNCH.json": {
+      "sha256": "9225f4c0f897451f17fba3c7fc704788d6c0f527421e86b26e3dcc26bd895e79",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/results/e2_run/ACTUAL_E2_LAUNCH.json"
+    },
+    "TRAIN_E2_STATUS.json": {
+      "sha256": "db0d2d2ebc4b862f3c0d46970e79c654287bea3119ec66d43725b94da004d844",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/results/e2_run/E2_STATUS.json"
+    },
+    "TRAIN_JOINT_METRICS.csv": {
+      "sha256": "6d5927b627f1f5a56400e78873d2dcf83ba844ae9d1ddff82dc3e54dcb90aa20",
+      "archive_member": "DropJudge_ClassSplit_E2_1p0_Delivery_20261211/results/e2_run/JOINT_METRICS.csv"
+    }
+  }
+}

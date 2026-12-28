@@ -1,0 +1,5 @@
+# CPU profile used by historical D1/M1 and the standalone synthetic checks.
+# The exact environment used for each experiment is described in docs/ENVIRONMENTS.md.
+# Do not install this profile into the archived Qwen serving environment.
+numpy==2.3.5
+Pillow==13.0.0

@@ -1,0 +1,18 @@
+{
+  "phase": "RRG-05",
+  "target": "UAVDT_REPLICATION external_test_observed_sequences",
+  "data_status_at_freeze": "CACHE_AUDITED_NO_TARGET_PIXEL_FEATURES_OR_MODEL_SCORES",
+  "source_models_sha256": "6868c610c049556d25d0fba0e5a5bda872e530810eda10a8515282ea38153fe0",
+  "primary": "M1_majority",
+  "secondary": "M3_majority",
+  "comparators": ["D1", "B_D1_majority", "B_GLOBAL_majority", "historical_U", "historical_S", "historical_U_wide"],
+  "fold_policy": {"folds": [1,2,3,4,5], "vote_count_required": 3, "source_fold_threshold_inclusive": true, "aggregation_not_previously_validated": true},
+  "policy": "Only D1 PASS may become CONFIRM; retain NONPASS and CONFIRM",
+  "label": "car_truck_bus three-state",
+  "roster": {"images": 1000, "regions": 24000, "source_sequences": 20},
+  "baseline": {"dangerous_pass": 122, "positive_total": 3273, "negative_pass": 10915, "negative_total": 14101, "unresolved_total": 6626},
+  "reference_gate": {"positive_withdrawn_min": 31, "negative_lost_max": 423, "risk_delta_ci_high_strictly_below_pp": 0, "neg_pass_delta_ci_low_at_least_pp": -3},
+  "bootstrap": {"replicates": 2000, "seed": 0, "rng": "numpy.random.default_rng", "unit": "source_group_id", "interval": [0.025, 0.975], "paired": true},
+  "prohibited": ["target fitting", "target threshold selection", "target adaptive feature scaling", "re-encoding images", "new detector inference", "new VLM inference", "GPU work", "HazyDet test unseal", "choosing secondary result as primary"],
+  "independent_confirmation": false
+}

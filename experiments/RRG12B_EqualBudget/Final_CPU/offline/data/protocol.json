@@ -1,0 +1,31 @@
+{
+  "max_tokens": 1024,
+  "mode": "PREPARATION_ONLY",
+  "model": "qwen3vl_8b",
+  "model_calls": 0,
+  "prior_lock": "917e37f5fa18b66609f0198373e2a647750ec2e9c5172e0853a1cffc77d0654b",
+  "prompt_schema": {
+    "S-V": {
+      "prompt": "Two images from the same aerial frame: Image 1 overview and Image 2 zoom. The red circle marks the query area. Use pixels only; partial overlap counts. Do not assess terrain or landing safety. Use unsure if the relevant category cannot be assessed. Return only the required JSON. Is any vehicle (bicycle, car, van, truck, tricycle, awning-tricycle, bus, motorcycle or other vehicle) at least partly inside the red circle? Judge only vehicles, not human occupancy. Return answer yes, no or unsure.",
+      "schema": {
+        "additionalProperties": false,
+        "properties": {
+          "answer": {
+            "enum": [
+              "yes",
+              "no",
+              "unsure"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "answer"
+        ],
+        "type": "object"
+      }
+    }
+  },
+  "revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "temperature": 0.0
+}

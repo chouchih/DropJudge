@@ -1,0 +1,62 @@
+[
+  {
+    "file": "scripts/score_and_route.py",
+    "actual_sha256": "a1e40b062f0f9dfeedeca22d6991a51a0db4a0d9a43670fefc45119f84c20b51",
+    "candidate_sha256": "b934dbbdb95a311b55eff6ccd0b5ab4ad9997ad40d927d420dc43d206ec9e27d",
+    "changed": true
+  },
+  {
+    "file": "scripts/invalid_box_policy.py",
+    "actual_sha256": "47c2b220942b6365bbe0c6aef3e9d9786949fd7760f11b4c47125c181e24770c",
+    "candidate_sha256": "bed2a87be4864715a97f3bab1a829ffbf28ceed08229995cf3275eff840a989f",
+    "changed": true
+  },
+  {
+    "file": "scripts/experiment_core.py",
+    "actual_sha256": "864cae9c20fb9176a1fa27888eec87604f63883024ae4f0ad7cfe14890686a0a",
+    "candidate_sha256": "864cae9c20fb9176a1fa27888eec87604f63883024ae4f0ad7cfe14890686a0a",
+    "changed": false
+  },
+  {
+    "file": "vendor/export_dets_external.py",
+    "actual_sha256": "1eaa0874df3676c5a3d2dc71fd0474db98b20702daa93f4d07f441bc49d75415",
+    "candidate_sha256": "1eaa0874df3676c5a3d2dc71fd0474db98b20702daa93f4d07f441bc49d75415",
+    "changed": false
+  },
+  {
+    "file": "vendor/external_detection_audit.py",
+    "actual_sha256": "949a9c75d9ab00a5bab0bb6d067e02ade9a51ae5c47d937933344b97f7a336d0",
+    "candidate_sha256": "5f8e5e8667d295e3b187267be57ef6a03de1df3e9caa43c302a9a7dd19b608d5",
+    "changed": true
+  },
+  {
+    "file": "vendor/d1_batch_export.py",
+    "actual_sha256": "068f926e7003f6f9e131c4a2754ebf1175a401a2e5151059c7b7db54879fd368",
+    "candidate_sha256": "068f926e7003f6f9e131c4a2754ebf1175a401a2e5151059c7b7db54879fd368",
+    "changed": false
+  },
+  {
+    "file": "vendor/prepare_qsvr_inputs.py",
+    "actual_sha256": "ec646bc357cef01d1d6533451cca8947ca0cdade16a75afe9ca7212d382ee76c",
+    "candidate_sha256": "ec646bc357cef01d1d6533451cca8947ca0cdade16a75afe9ca7212d382ee76c",
+    "changed": false
+  },
+  {
+    "file": "vendor/qsvr_router.py",
+    "actual_sha256": "5ed7c3e9ca4e56d5a1d87119f9abe915bf971ef9e098af4c2182a6aafbd33ff6",
+    "candidate_sha256": "5ed7c3e9ca4e56d5a1d87119f9abe915bf971ef9e098af4c2182a6aafbd33ff6",
+    "changed": false
+  },
+  {
+    "file": "vendor/qsvr_v2_router.py",
+    "actual_sha256": "99b17452f07b4138f3027621ee85f04682ae73badc09a38f9c628eb417df2ba9",
+    "candidate_sha256": "99b17452f07b4138f3027621ee85f04682ae73badc09a38f9c628eb417df2ba9",
+    "changed": false
+  },
+  {
+    "file": "vendor/qsvr_v3_contract.py",
+    "actual_sha256": "00c020212cdb28d39e4c0daa8f4ccfb00d52ccbd5cf71761247333fede52370f",
+    "candidate_sha256": "00c020212cdb28d39e4c0daa8f4ccfb00d52ccbd5cf71761247333fede52370f",
+    "changed": false
+  }
+]

@@ -1,0 +1,18 @@
+{
+  "versions": {
+    "Pillow": "13.0.0",
+    "torch": "2.9.0",
+    "ultralytics": "8.4.203",
+    "vllm": "0.12.0"
+  },
+  "dependencies": {
+    "/root/autodl-tmp/DropJudge_V4_work/DropJudge_Code2_0p2p0_20261124/DropJudge_Code2_0p2p0_20261124/dropjudge_code2/views.py": "f2a7986415a2f50073663eb115ca90b07f65d3c4473cbae258cef8e57ddeae04",
+    "/root/autodl-tmp/DropJudge_V4_work/e2_gate4_20261112/source/plateau/dets.py": "ee1ee71e6a99249dda48423cff914b60bda0d61db1fef05c6cfd18f89fde0b56",
+    "/root/autodl-tmp/DropJudge_V4_work/e2_gate4_20261112/source/plateau/judge.py": "2691c7028f640cee1adc69e2c6531cf24afe8646104bb9e5c80f40a32a5d552d",
+    "/root/autodl-tmp/DropJudge_V4_work/e2_gate4_20261112/source/plateau/visdrone_io.py": "50cbd21cc5a8ade6b056168ee3c96916d6ec7661221fbc0e2e243fcd8c5be992"
+  },
+  "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "weights": "/root/autodl-tmp/DropJudge_V4_work/migration_westc_20261111/accepted_t4/weights/best.pt",
+  "weight_sha": "88fc906bfa1fb77f3e027f1ba6914d5b716e230f546ecee2d0a04b6e48d0a304",
+  "router_sha": "9f5075b1fe16d0f8527c67bb51004a729c0483451d23fe2bda973865b68b06ac"
+}

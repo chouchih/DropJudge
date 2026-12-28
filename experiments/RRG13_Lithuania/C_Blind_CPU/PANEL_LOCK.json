@@ -1,0 +1,11 @@
+{
+  "archives_csv": "57fe06947d85ae43147ec1df0844112c77101a5c7d9e37209e93633cf532af2a",
+  "frames": "1e662cea88f315f60dee4c4b4d52455d80cad51634cc0af2624e91ef7619dd85",
+  "min_frame_index_gap": 10,
+  "mode": "CPU_ONLY_NO_INFERENCE",
+  "n": 420,
+  "per_group": 60,
+  "queries": "846ecd89b0a686c87555b21121d79b3c316fbf843ba8c30ad20b293aa2b5916d",
+  "regions": 10080,
+  "sample_sha256": "c76478aeca604452551e7ce6abd4f1a8f49eb83547fab9e332a0ba3c136988a5"
+}

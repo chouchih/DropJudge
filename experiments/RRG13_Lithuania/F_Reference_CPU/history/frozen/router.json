@@ -1,0 +1,35 @@
+{
+  "status": "TRAIN_GATE_PASSED_ROUTER_FROZEN",
+  "frozen_at": "2026-12-03T14:09:13.847197+00:00",
+  "selected_candidate": {
+    "candidate_id": "small_low_conf_priority_v2_margin_threshold=0p04_small_object_area_ratio_4r_squared=0p005_boundary_gap_over_r=0p05_minimum_error_score=2_first_round_review_budget=0p1",
+    "grid_order": 400,
+    "weight_profile": "small_low_conf_priority",
+    "weights": {
+      "presence_disagreement": 1,
+      "class_disagreement": 1,
+      "low_conf_evidence": 3,
+      "small_object": 3,
+      "circle_boundary": 2,
+      "crop_padding": 1,
+      "image_quality": 1,
+      "margin": 1
+    },
+    "params": {
+      "margin_threshold": 0.04,
+      "small_object_area_ratio_4r_squared": 0.005,
+      "boundary_gap_over_r": 0.05,
+      "minimum_error_score": 2,
+      "first_round_review_budget": 0.1
+    },
+    "gate_feasible": true
+  },
+  "provenance_sha256": {
+    "D1_ROUTER_FEATURES.jsonl": "c7fd2ed839a4d8de16dec6657163d1b71c189505c3ec9a478880997fa760405c",
+    "P1_TRAIN_DEV.jsonl": "1063df3d1e056aebad0840d1ac229e6d30eec47a602b551f52132dc1fe4817c2",
+    "grid": "59b20c2607c1cd6a0ba58ea6763acb5ff03b2420430978fc0992acb472b78242",
+    "group_folds": "d28f97953450431be57f4d0c6942754cf56eefc423f2a00e493444b3e887d328"
+  },
+  "selection_source": "Train group-aware CV only",
+  "dev_used_for_selection": false
+}

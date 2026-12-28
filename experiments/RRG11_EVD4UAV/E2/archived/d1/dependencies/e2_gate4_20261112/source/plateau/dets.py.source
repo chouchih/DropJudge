@@ -1,0 +1,233 @@
+"""Strict, deterministic VisDrone-10 detection I/O.
+
+COCO auto-offset is a heuristic, NOT proof of the class convention (F13).
+String stems use GT/known_names/local sibling image candidates, or warn before
+using the legacy .jpg fallback. Ambiguous mappings always fail.
+"""
+import json
+import math
+import os
+import tempfile
+import warnings
+from pathlib import Path
+
+from plateau.visdrone_io import NAMES
+
+
+class DetectionWarning(UserWarning):
+    pass
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _read(path):
+    text = Path(path).read_text(encoding="utf-8")
+    if not text.strip():
+        raise ValueError(f"empty detection/GT file (zero bytes is not an empty detection list): {path}")
+    try:
+        return json.loads(text, object_pairs_hook=_unique)
+    except json.JSONDecodeError as exc:
+        raise ValueError(f"invalid JSON in {path}: {exc}") from exc
+
+
+def _number(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise ValueError(f"{label} must be a finite number: {value!r}")
+    return value
+
+
+def _integer(value, label):
+    if type(value) is not int:
+        raise ValueError(f"{label} must be an integer: {value!r}")
+    return value
+
+
+def _name(value):
+    if not isinstance(value, str) or not value or "\\" in value:
+        raise ValueError(f"invalid image name: {value!r}")
+    p = Path(value)
+    if ".." in p.parts or p.suffix.lower() not in (".jpg", ".png", ".jpeg"):
+        raise ValueError(f"image name needs .jpg/.png/.jpeg without traversal: {value!r}")
+    return p.name
+
+
+def image_names(values):
+    """Normalize paths, rejecting collisions even across different directories."""
+    result = {}
+    for value in values:
+        name = _name(value)
+        if name in result and result[name] != value:
+            raise ValueError(f"conflicting basename {name}: {result[name]!r}, {value!r}")
+        result[name] = value
+    return sorted(result)
+
+
+def _gt(path):
+    if path is None:
+        return {}, []
+    data = _read(path)
+    if not isinstance(data, dict) or not isinstance(data.get("images"), list):
+        raise ValueError("gt_json must contain an images list")
+    ids, originals = {}, {}
+    for image in data["images"]:
+        if not isinstance(image, dict) or "id" not in image or "file_name" not in image:
+            raise ValueError("invalid GT image record")
+        idx = _integer(image["id"], "GT image id")
+        name = _name(image["file_name"])
+        if idx in ids:
+            raise ValueError(f"duplicate GT image id: {idx}")
+        if name in originals:
+            raise ValueError(f"conflicting GT basename: {name}")
+        ids[idx] = name
+        originals[name] = image["file_name"]
+    return ids, sorted(originals)
+
+
+def _detection(bbox, score, category, offset=0):
+    if not isinstance(bbox, (list, tuple)) or len(bbox) != 4:
+        raise ValueError("bbox must be [x,y,w,h]")
+    bbox = [_number(x, "bbox") for x in bbox]
+    if bbox[2] <= 0 or bbox[3] <= 0:
+        raise ValueError("bbox width/height must be positive")
+    score = _number(score, "score")
+    if not 0 <= score <= 1:
+        raise ValueError("score must be in [0,1]")
+    category = _integer(category, "category_id") + offset
+    if not 1 <= category <= len(NAMES):
+        raise ValueError(f"normalized category_id must be in 1..10: {category}")
+    return {"bbox": bbox, "score": score, "category_id": category}
+
+
+def _v1(data):
+    if not isinstance(data, dict) or data.get("format") != "dropjudge-dets-v1" or not isinstance(data.get("images"), dict):
+        raise ValueError("expected dropjudge-dets-v1 object with images mapping, or COCO list")
+    if "classes" in data and data["classes"] != NAMES:
+        raise ValueError("classes must equal official VisDrone NAMES order")
+    names = image_names(data["images"])
+    if len(names) != len(data["images"]):
+        raise ValueError("conflicting v1 basename")
+    result = {}
+    for raw_name, boxes in data["images"].items():
+        name = _name(raw_name)
+        if not isinstance(boxes, list):
+            raise ValueError(f"images[{name}] must be a list")
+        result[name] = []
+        for row in boxes:
+            if not isinstance(row, (list, tuple)) or len(row) != 6:
+                raise ValueError("v1 row must be [x,y,w,h,score,cat_1based]")
+            result[name].append(_detection(row[:4], row[4], row[5]))
+    times = data.get("time_ms", {})
+    if not isinstance(times, dict):
+        raise ValueError("time_ms must be a mapping")
+    for name, value in times.items():
+        if name not in result or _number(value, "time_ms") < 0:
+            raise ValueError(f"invalid time_ms entry: {name}")
+    return result
+
+
+def load_dets(path, gt_json=None, cat_offset=None, *, known_names=None):
+    """Return basename -> normalized detections (category_id 1..10).
+
+    known_names is an optional benchmark image-path list used to resolve stems.
+    It does not invent numeric image-ID mappings. Valid empty containers return
+    empty lists; malformed files and unresolved mappings raise ValueError.
+    """
+    if cat_offset is not None:
+        _integer(cat_offset, "cat_offset")
+        if cat_offset not in (0, 1):
+            raise ValueError("cat_offset must be 0 or 1")
+    data = _read(path)
+    ids, gt_names = _gt(gt_json)
+    known = image_names(known_names) if known_names is not None else []
+    if isinstance(data, dict):
+        if cat_offset not in (None, 0):
+            raise ValueError("v1 is already 1-based; cat_offset cannot reinterpret it")
+        result = _v1(data)
+        if gt_json is not None:
+            unknown = set(result) - set(gt_names)
+            if unknown:
+                raise ValueError(f"unknown v1 images absent from GT: {sorted(unknown)}")
+            result = {name: result.get(name, []) for name in gt_names}
+        return dict(sorted(result.items()))
+    if not isinstance(data, list):
+        raise ValueError("detection JSON must be v1 object or COCO list")
+    cats = []
+    for row in data:
+        if not isinstance(row, dict) or not {"image_id", "bbox", "score", "category_id"} <= row.keys():
+            raise ValueError("COCO record missing image_id/bbox/score/category_id")
+        cats.append(_integer(row["category_id"], "category_id"))
+    offset = cat_offset
+    if offset is None:
+        offset = int(0 in cats)
+        warnings.warn(f"F13 OPEN: COCO auto cat_offset={offset}; "
+                      + ("observed category 0 -> +1. " if offset else "absence of category 0 cannot prove 1-based indexing. ")
+                      + "Verify detector class mapping; use explicit cat_offset before formal evaluation.", DetectionWarning)
+    if gt_json is not None and set(known) - set(gt_names):
+        raise ValueError(f"unknown benchmark images absent from GT: {sorted(set(known) - set(gt_names))}")
+    candidates = gt_names if gt_json is not None else known
+    authoritative = gt_json is not None or known_names is not None
+    if not authoritative:
+        candidates = sorted(p.name for p in Path(path).parent.iterdir()
+                            if p.is_file() and p.suffix.lower() in (".jpg", ".png", ".jpeg"))
+    # COCO omits zero-detection images; supplied GT/benchmark candidates preserve them.
+    result = {name: [] for name in (gt_names if gt_json is not None else known)}
+    for row in data:
+        idx = row["image_id"]
+        if type(idx) is int:
+            if gt_json is None:
+                raise ValueError("integer COCO image_id requires gt_json; numeric filenames are not guessed")
+            if idx not in ids:
+                raise ValueError(f"unknown COCO image_id: {idx}")
+            name = ids[idx]
+        elif isinstance(idx, str) and idx:
+            if "/" in idx or "\\" in idx or idx in (".", ".."):
+                raise ValueError(f"COCO string image_id must be basename/stem: {idx!r}")
+            if Path(idx).suffix.lower() in (".jpg", ".png", ".jpeg"):
+                name = _name(idx)
+                if authoritative and name not in candidates:
+                    raise ValueError(f"unknown COCO image name: {idx}")
+            else:
+                matches = [n for n in candidates if Path(n).stem == idx]
+                if len(matches) > 1:
+                    raise ValueError(f"ambiguous COCO image stem {idx}: {matches}")
+                if matches:
+                    name = matches[0]
+                elif authoritative:
+                    raise ValueError(f"unknown COCO image stem: {idx}")
+                else:
+                    name = idx + ".jpg"
+                    warnings.warn(f"No known image candidate for {idx!r}; legacy .jpg fallback -> {name}", DetectionWarning)
+        else:
+            raise ValueError(f"invalid COCO image_id: {idx!r}")
+        result.setdefault(name, []).append(_detection(row["bbox"], row["score"], row["category_id"], offset))
+    return dict(sorted(result.items()))
+
+
+def write_dets_v1(path, images, meta):
+    """Validate then atomically publish a new file; never replace an old result."""
+    if not isinstance(meta, dict) or any(k in meta for k in ("format", "images")):
+        raise ValueError("meta must be a dict without format/images reserved keys")
+    document = dict(meta, format="dropjudge-dets-v1", images=images)
+    _v1(document)
+    data = (json.dumps(document, ensure_ascii=False, sort_keys=True, indent=2, allow_nan=False) + "\n").encode()
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=path.name + ".", suffix=".tmp", delete=False) as stream:
+            temporary = stream.name
+            stream.write(data)
+            stream.flush()
+            os.fsync(stream.fileno())
+        # Atomic no-clobber publication on the same filesystem (unlike replace).
+        os.link(temporary, path)
+    finally:
+        if temporary is not None:
+            os.unlink(temporary)
