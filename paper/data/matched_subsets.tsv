@@ -1,0 +1,17 @@
+comparator	subset	state	denominator	comparator_pass	risk_pass	delta_n
+Original	Top three	positive	579	80	50	-30
+Original	Top three	negative	1745	1627	1542	-85
+Original	Other 17	positive	2694	7	5	-2
+Original	Other 17	negative	12356	9115	9140	25
+Original	All 20	positive	3273	87	55	-32
+Original	All 20	negative	14101	10742	10682	-60
+Original	Omit M0701	positive	2981	26	14	-12
+Original	Omit M0701	negative	13560	10248	10210	-38
+Score	Top three	positive	579	79	50	-29
+Score	Top three	negative	1745	1614	1542	-72
+Score	Other 17	positive	2694	6	5	-1
+Score	Other 17	negative	12356	9075	9140	65
+Score	All 20	positive	3273	85	55	-30
+Score	All 20	negative	14101	10689	10682	-7
+Score	Omit M0701	positive	2981	24	14	-10
+Score	Omit M0701	negative	13560	10196	10210	14

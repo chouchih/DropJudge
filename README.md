@@ -1,5 +1,69 @@
 # DropJudge
 
+**Risk-guided visual review for vehicle occupancy screening in aerial images**
+
+[中文复现指南](README_CN.md) · [Paper results](paper/README.md) · [Experiment source](docs/REPRODUCING.md) · [v1.0.0 code archive](https://doi.org/10.5281/zenodo.25710705)
+
+A detector can clear more candidate drop zones than a reviewer can check. DropJudge compares three rules for assigning the same number of checks. It records both the false clearances removed and the clearances lost in regions labeled negative. The experiments evaluated marked regions offline. They did not authorize or execute deliveries.
+
+## Start here
+
+Download the repository with **Code → Download ZIP** and extract it, or clone it. Open a terminal in the folder containing this README and the `paper` directory. With **Python 3.12** run the following command. No GPU, dataset, model weights or package installation is needed for this check.
+
+```sh
+python -B paper/replay.py
+```
+
+The run verifies the input hashes, checks the HazyDet development summaries, replays grouped comparisons and builds the six manuscript tables in temporary storage. A successful run includes these lines.
+
+```text
+Verified 6 development summaries, 5 folds and 3,221 within-image pairs from 108 images.
+Verified 24 frozen contrasts, 396 leave-one-group-out rows and 4 reviewer agreement measures.
+Verified 3 Lithuania contrasts and 21 leave-one-group-out rows.
+Rebuilt all six tables.
+```
+
+### Save tables and figures
+
+Use a **new output folder outside the checkout**. The commands below are alternatives. Run them from the repository root.
+
+| Goal | Command | Additional inputs |
+|---|---|---|
+| Save all six editable LaTeX tables | `python -B paper/replay.py --out ../dj-tables` | None |
+| Save the tables and Figures 3–7 | `python -B paper/replay.py --figures --out ../dj-charts` | Plotting packages and fonts |
+| Save the tables and all seven figures | `python -B paper/replay.py --stvd-val "D:/STVD/val" --out ../dj-full` | Plotting packages, fonts and the original STVD v1 validation files |
+
+For either figure command, first run `python -m pip install -r paper/requirements.txt`. The tested plotting setup uses Windows with Arial, Times New Roman, Calibri and Georgia. For Figures 1–2, replace the example path with your [STVD v1](https://doi.org/10.5281/zenodo.11468690) validation directory containing `images` and `labels`. [Image credits, file hashes and table order](paper/README.md#run-offline) are provided. Figure 1 illustrates earlier decisions. Figure 2A uses STVD imagery and Figure 2B reports UAVDT counts.
+
+### Check the main results
+
+The table counts **positive regions that still passed**. Lower counts mean fewer false clearances under the stated reference. The last column reports Risk minus Score for negative clearances, where higher values preserve more availability. Only Original, Score and Risk use the visual review budget K.
+
+| Sample | K | Positive regions | D1 | Original | Score | Risk | Change in negative passes vs Score |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| UAVDT | 2,299 | 3,273 | 122 | 87 | 85 | 55 | −7 |
+| EVD4UAV | 890 | 960 | 16 | 12 | 6 | 9 | +13 |
+| Lithuania | 993 | 1,291 | 1 | 0 | 1 | 0 | +31 |
+
+UAVDT informed the ranking choice. EVD4UAV and Lithuania used candidate references. The Lithuanian comparison contains a single positive pass under D1. Risk ranking therefore cannot be assumed to outperform confidence ranking in a new location. See the [full counts, denominators and intervals](paper/README.md#data-and-verification-scope).
+
+## What can I reproduce?
+
+| Task | Where to start | Scope |
+|---|---|---|
+| Verify reported comparisons | [Aggregate replay](paper/replay.py) · [Grouped data](paper/data/) | Runs offline from released summaries and archived draws. |
+| Check or refit the M1 gate | [HazyDet development](paper/development/README.md) | Nine unit tests are available. Refitting requires the exact RRG-01 and Phase 3 inputs. |
+| Repeat detection and visual review | [Phase commands](docs/REPRODUCING.md) · [Environments](docs/ENVIRONMENTS.md) | Requires the original D1 checkpoint, model files, images and frozen inputs. |
+| Verify blind-review agreement | [Contingency counts](paper/data/RRG12AB/04_Data/audit_contingencies.tsv) | Anonymous counts support agreement calculations. Private reviewer forms and links are excluded. |
+
+The [Zenodo v1.0.0 DOI](https://doi.org/10.5281/zenodo.25710705) identifies the original source-only snapshot. The `paper/` directory was added later. For the paper replay, record the exact Git commit or later release containing that directory. Read the [archive limits](docs/ARCHIVE_SCOPE.md) before attempting full inference.
+
+**Troubleshooting.** If `paper/replay.py` is missing, check your working directory and release version. If a digest check fails, restore the original files. If an output directory exists, choose a new path. For a font error, run the table-only command first and check the Windows font installation. Do not disable the validation checks.
+
+---
+
+## Original experiment archive
+
 DropJudge is a research code archive for selective vehicle-occupancy review of
 query regions in aerial imagery. The experiments distinguish letting a region
 pass, withholding a pass, and referring it for confirmation. They compare

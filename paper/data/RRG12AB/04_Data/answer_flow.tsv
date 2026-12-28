@@ -1,0 +1,13 @@
+dataset	origin	state	selected	yes	no	unsure
+UAVDT	cache	positive	20	15	5	0
+UAVDT	cache	negative	1327	116	1211	0
+UAVDT	cache	unresolved	433	113	320	0
+UAVDT	new	positive	2	1	1	0
+UAVDT	new	negative	406	42	364	0
+UAVDT	new	unresolved	111	19	92	0
+EVD4UAV	cache	positive	8	6	2	0
+EVD4UAV	cache	negative	437	17	420	0
+EVD4UAV	cache	unresolved	122	9	113	0
+EVD4UAV	new	positive	3	3	0	0
+EVD4UAV	new	negative	270	8	262	0
+EVD4UAV	new	unresolved	50	6	44	0

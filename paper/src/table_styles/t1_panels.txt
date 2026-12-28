@@ -1,0 +1,10 @@
+\begin{table}[!htbp]
+\centering\small
+\caption{Data sources and reference states.}\label{tab:panels}
+\setlength{\tabcolsep}{2.5pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}llrrrrrr@{}}\toprule
+Source & Role & Images & Regions & Groups & Pos. & Neg. & Unres.\\\midrule
+%%BODY%%
+\bottomrule\end{tabular*}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize Within each HazyDet split, we assigned each group of near-duplicate images to just one set for fitting, calibration or evaluation. For UAVDT, we resampled whole video sequences. In the two datasets with candidate labels, the resampling units were 13 linked components in EVD4UAV and seven acquisition groups in Lithuania. Only HazyDet training images entered fitting and calibration. UAVDT informed the choice of ranking rule.\end{minipage}
+\end{table}

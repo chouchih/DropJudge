@@ -1,0 +1,10 @@
+before	after	count
+positive	positive	21
+positive	negative	1
+positive	unresolved	4
+negative	positive	0
+negative	negative	67
+negative	unresolved	6
+unresolved	positive	0
+unresolved	negative	10
+unresolved	unresolved	10

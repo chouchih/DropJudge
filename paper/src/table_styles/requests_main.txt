@@ -1,0 +1,10 @@
+\begin{table}[!htbp]
+\centering\small
+\caption{Logical budgets and response reuse for the additional Score comparison.}\label{tab:calls}
+\setlength{\tabcolsep}{2.5pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrrr@{}}\toprule
+Sample & D1 passes & Pool & Shortlist & $K$ & O/R shared & Cached & New\\\midrule
+%%BODY%%
+\bottomrule\end{tabular*}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize Shortlist gives the number of regions selected by Original before referrals. O/R shared counts locations selected by both Original and Risk. Cached and New distinguish reused answers from new responses for Score. All three policies use the same budget $K$ after gating.\end{minipage}
+\end{table}

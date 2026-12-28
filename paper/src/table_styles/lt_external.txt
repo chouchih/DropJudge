@@ -1,0 +1,10 @@
+\begin{table}[!htbp]
+\centering\small
+\caption{Regions cleared on the Lithuanian sample.}\label{tab:lt}
+\setlength{\tabcolsep}{2pt}\renewcommand{\arraystretch}{1.12}
+\begin{tabular*}{\linewidth}{@{\extracolsep{\fill}}lrrrrrr@{}}\toprule
+\textbf{Reference state} & \textbf{Regions} & \textbf{D1} & \textbf{M1} & \textbf{Original} & \textbf{Score} & \textbf{Risk}\\\midrule
+%%BODY%%
+\bottomrule\end{tabular*}
+\par\smallskip\begin{minipage}{\linewidth}\footnotesize Each method column counts PASS decisions. The denominator includes all regions in that reference state, including referrals. Original, Score and Risk each reviewed 993 regions. Unresolved regions are shown separately and enter neither clearance rate for the two candidate classes.\end{minipage}
+\end{table}

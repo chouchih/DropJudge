@@ -1,0 +1,53 @@
+[
+  {
+    "grid": [
+      "3",
+      "3"
+    ],
+    "frame": "DJI_002_cut_737",
+    "display_answer": "no",
+    "veto": [
+      {
+        "cls": "van",
+        "bbox": [
+          1011.4,
+          913.2,
+          57.3,
+          48.5
+        ],
+        "inside": true,
+        "conf": 0.15
+      }
+    ]
+  },
+  {
+    "grid": [
+      "3",
+      "3"
+    ],
+    "frame": "DJI_0012_cut_726",
+    "display_answer": "no",
+    "veto": [
+      {
+        "cls": "truck",
+        "bbox": [
+          1062,
+          978.4,
+          145,
+          101.2
+        ],
+        "inside": true,
+        "conf": 0.054
+      }
+    ]
+  },
+  {
+    "grid": [
+      "1",
+      "5"
+    ],
+    "frame": "DJI_0047_cut_1637",
+    "display_answer": "yes",
+    "veto": []
+  }
+]

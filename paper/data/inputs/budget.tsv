@@ -1,0 +1,3 @@
+dataset	images	regions	D1_pass	M1_pass	original_top	K_per_arm	both	only_original	only_risk	task_union	new_requests	reused_by_risk	note
+UAVDT	1000	24000	13391	13220	2400	2299	441	1858	1858	4157	1858	441	Original already cached. New requests for risk only.
+EVD4UAV	400	9600	7007	6757	960	890	188	702	702	1592	1592	188	Union processed once. Shared answers reused in both arms.
