@@ -1,0 +1,49 @@
+{
+  "status": "PREFLIGHT_ONLY_NO_INFERENCE",
+  "phase": "RRG-11E2",
+  "date": "2026-12-24",
+  "panel": "EVD4UAV_SUPPLEMENTARY",
+  "images": 400,
+  "regions": 9600,
+  "geometry": "original 4x6 r=.08 min(W,H), native RGB",
+  "original_selection": {
+    "panel_sha256": "70302903009caf8242f9054777e68dfdcdba0a1e86a4e39ff46cc2fbfa0ac826",
+    "regions_sha256": "5dd4520b89aa07d08db3ebf9dbb5bfd2733069531270e02d7957f13276fbf03a"
+  },
+  "projected_roster": {
+    "frames_sha256": "1b8d8b2d90c73471144b00c5a0f328b63cbf01e3916ab115f7570442d7b56088",
+    "queries_sha256": "fad7cdce62ab265c821b156cf36364422c5eeaaa1c23ebdb44c1b6ab951f9fe5"
+  },
+  "source_archive": {
+    "name": "DropJudge_RRG11E_EVD4UAV_Selected400_Originals_20261224.zip",
+    "sha256": "b61f45d756684f8019cee500610ab465297bc4f5bba58312c56b081c92db078d"
+  },
+  "planned_caps": {
+    "D1_global_images": 400,
+    "D1_local_regions": 9600,
+    "D1_local_batches_at_16": 600,
+    "S0_cap": 960,
+    "K": "actual survivors after M1; 0<K<=960, compute only after D1/M1 with separate approval",
+    "each_arm_logical_calls_max": 960,
+    "unique_SV_requests_max": 1920,
+    "known_target_cache": 0,
+    "auto_retries": 0
+  },
+  "actual_authorized": {
+    "GPU": 0,
+    "detector": 0,
+    "VLM": 0,
+    "fit": 0,
+    "training": 0,
+    "paid_API": 0,
+    "new_dataset_download": 0,
+    "HazyDet_test_reads": 0
+  },
+  "D1_threshold": 0.1524452418088913,
+  "model_revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "source_groups_verified": 0,
+  "reference_scope": "supplementary publisher-reference only, separate PI decision pending",
+  "formal_GT": false,
+  "formal_task_lock": false,
+  "candidate_adapter": "source snapshots only, no execution entry point; dataset-name, count and route-cap substitutions only; no owner approval implied by policy id"
+}

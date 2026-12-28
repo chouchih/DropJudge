@@ -1,0 +1,6 @@
+{
+ "scope":"RRG-12A/12B retrospective follow-up, no inference, no refitting, no data download",
+ "A":{"design":"A OR B OR C per R2 2026-12-26. Supplemental sample defined here before coding review assignments. No change to reference or predictions.",
+ "supplement_per_stratum":10,"seed":"DropJudge|RRG12A|R2|20261226|supplement-v1","strata_order":["no_task_frame","unresolved","both_pass_resolved","other_agreement_resolved"],"sampling":"Outside targeted union. No-task frames first: sample eligible frames then one eligible circle per frame. Remaining strata on task frames, equal-probability circles within stratum. SHA256 keyed ordering. No replacement. Unknowns retained. All selected fixed before review."},
+ "B":{"order":"D1 and M1 PASS only, descending float64 score_d1, ascending exact string id, lock before joining references/responses","threshold":"0.1524452418088913","UAVDT":[13220,2299],"EVD4UAV":[6757,890],"unanswered":"MISSING, not no. No final effect estimate with incomplete records."}
+}

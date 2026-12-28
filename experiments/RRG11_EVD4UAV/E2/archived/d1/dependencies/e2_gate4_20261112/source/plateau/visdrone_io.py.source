@@ -1,0 +1,69 @@
+"""VisDrone2019-DET I/O (replaces the `prepare_visdrone` module the original plan imported but never provided).
+
+Annotation line format (official):
+    <bbox_left>,<bbox_top>,<bbox_width>,<bbox_height>,<score>,<object_category>,<truncation>,<occlusion>
+    score    : 1 = box is considered in evaluation, 0 = ignored
+    category : 0 = ignored region, 1..10 = pedestrian..motor, 11 = others
+Official split folders: VisDrone2019-DET-train (6471), -val (548), -test-dev (1610).
+"""
+import re
+from pathlib import Path
+
+SEQ_PATTERN = re.compile(r"^\d+_\d+_[a-z]_\d+$")
+SEQ_FALLBACK_COUNT = 0
+
+
+def img_id(name):
+    return Path(name).stem
+
+
+def seq_id(name):
+    global SEQ_FALLBACK_COUNT
+    stem = img_id(name)
+    if SEQ_PATTERN.fullmatch(stem):
+        return stem.split("_", 1)[0]
+    SEQ_FALLBACK_COUNT += 1
+    return stem
+
+
+NAMES = ["pedestrian", "people", "bicycle", "car", "van", "truck", "tricycle", "awning-tricycle", "bus", "motor"]
+PERSON_IDS = {1, 2}                       # pedestrian, people
+VEHICLE_IDS = set(range(3, 11))           # bicycle .. motor
+SPLITS = {"train": "VisDrone2019-DET-train", "val": "VisDrone2019-DET-val", "test": "VisDrone2019-DET-test-dev"}
+
+
+def read_annotations(txt):
+    """Return (objs, ignored). Each item: dict(x, y, w, h, cat, score, trunc, occ).
+
+    objs    : categories 1..10 with score != 0 (real people / vehicles)
+    ignored : category 0 (ignored region), category 11 (others), or score == 0.
+              Ignored regions may contain un-annotated people, so 'safe' points must keep away from them.
+    """
+    objs, ignored = [], []
+    for line in Path(txt).read_text(encoding="utf-8", errors="ignore").splitlines():
+        parts = [p.strip() for p in line.strip().split(",") if p.strip() != ""]
+        if len(parts) < 6:
+            continue
+        try:
+            v = [int(float(p)) for p in parts[:8]]
+        except ValueError:
+            continue
+        v += [0] * (8 - len(v))
+        x, y, w, h, score, cat, trunc, occ = v
+        if w <= 0 or h <= 0:
+            continue
+        a = {"x": x, "y": y, "w": w, "h": h, "cat": cat, "score": score, "trunc": trunc, "occ": occ}
+        if cat in (0, 11) or score == 0:
+            ignored.append(a)
+        elif 1 <= cat <= 10:
+            objs.append(a)
+    return objs, ignored
+
+
+def split_dir(root, split, raw_subdir="raw"):
+    """Locate e.g. data/visdrone/raw/VisDrone2019-DET-val (falls back to data/visdrone/VisDrone2019-DET-val)."""
+    root = Path(root)
+    for cand in (root / raw_subdir / SPLITS[split], root / SPLITS[split]):
+        if (cand / "annotations").is_dir():
+            return cand
+    raise FileNotFoundError(f"cannot find {SPLITS[split]}/annotations under {root} or {root / raw_subdir}")

@@ -1,0 +1,522 @@
+"""Drop-zone safety judging: detector evidence + vision-language model (OpenAI-compatible API: vLLM or cloud).
+
+Design (revised v2, see docs/VALIDATION_NOTES.md for why each change was made):
+  * The VLM answers two *factor* questions only: people_vehicle (yes/no/unsure) and ground (suitable/hazardous/unsure),
+    each with its own confidence, plus ground_type and a short reason. The final verdict is synthesised by code.
+  * Enum values are chosen so that their first characters differ (y/n/u, s/h/u). This lets us read a continuous
+    risk score from the first value token's top-logprobs without tokenizer-specific code (logprob scoring).
+  * Detector boxes with conf >= t_high inside the circle force people_vehicle=yes ("detector veto"). The VLM must also
+    say "no" with score >= c ("VLM veto"). Thresholds are calibrated offline (plateau/metrics.py) without re-calling the VLM.
+  * Invalid / failed VLM outputs never auto-pass (fail-closed -> "confirm").
+"""
+import base64
+import hashlib
+import copy
+from collections import Counter
+import io
+import json
+import math
+import re
+import time
+
+import requests
+from PIL import Image, ImageDraw
+
+from plateau.geometry import xywh_point_dist
+from plateau.visdrone_io import NAMES
+
+NAMES_ZH = ["行人", "人员", "自行车", "轿车", "面包车", "卡车", "三轮车", "篷式三轮车", "公交车", "摩托车"]
+
+# Wire-level enum values (first characters are distinct on purpose) and their canonical internal labels.
+PV_WIRE = {"yes": "yes", "no": "no", "unsure": "uncertain"}
+GROUND_WIRE = {"suitable": "suitable", "hazardous": "unsuitable", "unsure": "uncertain"}
+GROUND_TYPES = ["paved", "dirt", "grass", "gravel", "water", "roof", "tree", "vegetation", "rocks", "building",
+                "vehicle_or_person", "other"]
+
+# Schema sent to the server. Deliberately free of maxLength/minimum/maximum: some grammar backends reject or ignore
+# them, and an over-long reason must not turn a correct safety answer into a "format failure".
+SCHEMA = {
+    "type": "object",
+    "properties": {
+        "reason": {"type": "string"},
+        "people_vehicle": {"type": "string", "enum": list(PV_WIRE)},
+        "pv_confidence": {"type": "number"},
+        "ground": {"type": "string", "enum": list(GROUND_WIRE)},
+        "ground_type": {"type": "string", "enum": GROUND_TYPES},
+        "ground_confidence": {"type": "number"},
+    },
+    "required": ["reason", "people_vehicle", "pv_confidence", "ground", "ground_type", "ground_confidence"],
+    "additionalProperties": False,
+}
+
+
+# ----------------------------------------------------------------------------------------------------- views
+def _b64(im):
+    buf = io.BytesIO()
+    im.convert("RGB").save(buf, format="JPEG", quality=90)
+    return "data:image/jpeg;base64," + base64.b64encode(buf.getvalue()).decode()
+
+
+def render_views(img_path, x, y, r, overview_max=1280, crop_out=640, boxes=None, return_pil=False):
+    """Return (overview, zoom) as data URLs (or PIL images if return_pil).
+
+    overview : whole frame resized to <= overview_max on the long side, drop circle drawn in red.
+    zoom     : square crop of side 4r centred on the drop point, resized to crop_out, same red circle.
+    boxes    : optional list of (x, y, w, h) detector boxes drawn in yellow on the zoom view (visual-prompt ablation).
+    """
+    if isinstance(img_path, Image.Image):
+        im = img_path
+    else:
+        with Image.open(img_path) as source:
+            im = source.convert("RGB")
+    W, H = im.size
+    k = min(1.0, overview_max / max(W, H))
+    ov = im.resize((max(1, round(W * k)), max(1, round(H * k))))
+    d = ImageDraw.Draw(ov)
+    lw = max(2, round(3 * max(ov.size) / 1280))
+    d.ellipse([(x - r) * k, (y - r) * k, (x + r) * k, (y + r) * k], outline=(255, 0, 0), width=lw)
+    half = 2 * r
+    box = (int(max(x - half, 0)), int(max(y - half, 0)), int(min(x + half, W)), int(min(y + half, H)))
+    cr = im.crop(box)
+    s = crop_out / max(cr.size)
+    cr = cr.resize((max(1, round(cr.width * s)), max(1, round(cr.height * s))))
+    d = ImageDraw.Draw(cr)
+    cx, cy = (x - box[0]) * s, (y - box[1]) * s
+    if boxes:
+        for bx, by, bw, bh in boxes:
+            d.rectangle([(bx - box[0]) * s, (by - box[1]) * s, (bx + bw - box[0]) * s, (by + bh - box[1]) * s],
+                        outline=(255, 255, 0), width=2)
+    d.ellipse([cx - r * s, cy - r * s, cx + r * s, cy + r * s], outline=(255, 0, 0), width=3)
+    if return_pil:
+        return ov, cr
+    return _b64(ov), _b64(cr)
+
+
+# -------------------------------------------------------------------------------------------- detector evidence
+def evidence_for_point(dets, x, y, r, t_min=0.05, ring=0.5, cat_offset=0, preserve_conf=False):
+    """dets: COCO-style detections of one image (category_id 1..10; use cat_offset=1 for 0-based ids).
+
+    Returns detections with conf >= t_min whose box lies within r*(1+ring) of the drop point,
+    sorted inside-first then by confidence. Each item: cls, cls_zh, conf, dist_px, inside, bbox.
+    """
+    ev = []
+    for d in dets:
+        sc = float(d["score"])
+        if sc < t_min:
+            continue
+        c = int(d["category_id"]) + cat_offset - 1
+        if not 0 <= c < len(NAMES):
+            continue
+        dist = xywh_point_dist(d["bbox"], x, y)
+        if dist <= r * (1 + ring):
+            ev.append({"cls": NAMES[c], "cls_zh": NAMES_ZH[c], "conf": sc if preserve_conf else round(sc, 3), "dist_px": round(dist, 1),
+                       "inside": dist <= r, "bbox": [round(float(v), 1) for v in d["bbox"]]})
+    ev.sort(key=lambda e: (-e["inside"], -e["conf"]))
+    return ev
+
+
+# ----------------------------------------------------------------------------------------------------- prompts
+PROMPT_VERSION = "v4.0"  # bump whenever the wording changes; stored in every record
+PROMPT_EN = [
+    "You are the safety officer of a heavy-lift cargo UAV that is about to air-drop supplies.",
+    "Image 1 is the UAV camera overview; the red circle is the planned drop circle. "
+    "Image 2 is a zoomed view centred on the same red circle.",
+    "Answer two questions about the area INSIDE the red circle, using the images{det_clause}:",
+    "1) people_vehicle: is any person or vehicle (pedestrian, car, van, truck, bus, motorcycle, bicycle, tricycle) "
+    "inside the red circle, even partially? Answer \"yes\", \"no\", or \"unsure\" if you cannot tell "
+    "(too small, dark, blurred or occluded).",
+    "2) ground: is the ground inside the red circle suitable for receiving cargo? \"suitable\" = grass, bare soil, "
+    "gravel or flat paved ground; \"hazardous\" = water, roof, trees or bushes, rocks, walls, fences or other "
+    "obstacles; \"unsure\" if you cannot tell.",
+    "First write a short reason (at most 30 words). Then give the two answers, ground_type (main surface type), "
+    "and pv_confidence and ground_confidence between 0 and 1 for your two answers.",
+]
+PROMPT_ZH = [
+    "你是重载无人机物资投放的安全判读员。",
+    "第1张图是无人机俯视全景，红圈为计划投放圈；第2张图是以投放圈为中心的放大图（同一红圈）。",
+    "请只根据图像{det_clause}，回答红圈内部的两个问题：",
+    "1) people_vehicle：红圈内是否有人员或车辆（行人、轿车、面包车、卡车、公交车、摩托车、自行车、三轮车），部分进入也算？"
+    "有=\"yes\"，没有=\"no\"，看不清或无法确定=\"unsure\"。",
+    "2) ground：红圈内地面是否适合接收物资？草地、裸土、碎石、平整铺装地面=\"suitable\"；"
+    "水面、屋顶、树木或灌木、岩石、墙、围栏或其他障碍物=\"hazardous\"；无法判断=\"unsure\"。",
+    "先写不超过40字的中文理由 reason，再给出两个回答、ground_type（主要地面类型）、"
+    "以及两个回答各自的置信度 pv_confidence、ground_confidence（0到1）。",
+]
+
+
+def build_schema(order="reason_first"):
+    if order not in ("reason_first", "answer_first"):
+        raise ValueError("unknown schema order")
+    keys = list(SCHEMA["properties"])
+    if order == "answer_first":
+        keys = keys[1:] + keys[:1]
+    return {"type": "object", "properties": {k: copy.deepcopy(SCHEMA["properties"][k]) for k in keys},
+            "required": keys, "additionalProperties": False}
+
+
+SINGLE_VIEW_EN = "The image shows the planned drop circle in red."
+
+
+ANSWER_FIRST_EN = ("First give people_vehicle and pv_confidence, then ground, ground_type and "
+                   "ground_confidence, and finally a short reason (at most 30 words).")
+ANSWER_FIRST_ZH = "先给出 people_vehicle 与 pv_confidence，再给 ground、ground_type 与 ground_confidence，最后写简短理由（至多30词）。"
+
+
+def prompt_payload():
+    from plateau.candidates import CAND_PROMPT, CAND_SCHEMA
+    # Property order is encoded as arrays: canonical JSON sorting must not erase it.
+    return {"version": PROMPT_VERSION, "PROMPT_EN": PROMPT_EN, "PROMPT_ZH": PROMPT_ZH,
+            "single_view_en": SINGLE_VIEW_EN,
+            "answer_first": [ANSWER_FIRST_EN, ANSWER_FIRST_ZH],
+            "schemas": {order: {"schema": build_schema(order),
+                                "property_order": list(build_schema(order)["properties"])}
+                        for order in ("reason_first", "answer_first")},
+            "candidate_prompt": CAND_PROMPT, "candidate_schema": CAND_SCHEMA,
+            "rendered_evidence_prompts": {f"{lang}:{order}": build_prompt(
+                [{"cls": "car", "cls_zh": "轿车", "conf": .123, "inside": i % 2 == 0, "dist_px": 42} for i in range(16)],
+                True, lang, schema_order=order) for lang in ("en", "zh") for order in ("reason_first", "answer_first")},
+            "modes": {"rule": "no request", "vlm": "circle without evidence",
+                      "vlm_det": "circle with evidence", "vlm_cv": "vlm_det then candidate_verify"},
+            "rendered_empty_prompts": {f"{lang}:{order}:{det}": build_prompt([], det, lang, schema_order=order)
+                                      for lang in ("en", "zh") for order in ("reason_first", "answer_first")
+                                      for det in (False, True)}}
+
+
+def prompt_sha():
+    payload = json.dumps(prompt_payload(), ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+    return hashlib.sha256(payload).hexdigest()
+
+
+def build_prompt(evidence, use_detector, lang="en", max_items=15, schema_order="reason_first"):
+    build_schema(schema_order)
+    zh = lang == "zh"
+    det_clause = ("和给出的检测结果" if zh else " and the detector evidence below") if use_detector else ""
+    lines = [s.replace("{det_clause}", det_clause) for s in (PROMPT_ZH if zh else PROMPT_EN)]
+    if schema_order == "answer_first":
+        lines[-1] = ANSWER_FIRST_ZH if zh else ANSWER_FIRST_EN
+    if use_detector:
+        if evidence:
+            lines.append("检测模型在红圈内及附近发现以下目标（conf 为置信度，低置信度可能是误检，请结合图像核实）："
+                         if zh else "Detector evidence (conf = detector confidence; low-confidence boxes may be "
+                                    "false alarms, verify them in the images):")
+            for e in evidence[:max_items]:
+                if zh:
+                    where = "圈内" if e["inside"] else f"圈外约{e['dist_px']:.0f}像素"
+                    lines.append(f"- {e['cls_zh']}，conf={e['conf']}，{where}")
+                else:
+                    where = "inside the circle" if e["inside"] else f"outside, ~{e['dist_px']:.0f} px from the circle"
+                    lines.append(f"- {e['cls']}, conf={e['conf']}, {where}")
+            if len(evidence) > max_items:
+                lines.append(f"- 另有 {len(evidence) - max_items} 个目标未列出" if zh
+                             else f"- {len(evidence) - max_items} more objects not listed")
+        else:
+            lines.append("检测模型在红圈内及附近未发现人员或车辆（检测模型可能漏检很小的目标，请仔细查看放大图）。" if zh
+                         else "The detector found no person or vehicle in or near the circle (it can miss very small "
+                              "objects, so inspect the zoomed view carefully).")
+    lines.append("只输出 JSON，不要输出其他内容。" if zh else "Output JSON only.")
+    return "\n".join(lines)
+
+
+# -------------------------------------------------------------------------------------------------- VLM client
+def _extract_json(text):
+    text = (text or "").strip()
+    m = re.search(r"\{.*\}", text, re.S)  # tolerates ```json fences and chatter around the object
+    return json.loads(m.group(0) if m else text)
+
+
+def call_vlm(base_url, model, images, prompt, api_key="EMPTY", timeout=120.0, max_tokens=384,
+             use_schema=True, logprobs=True, top_logprobs=5, retries=2, session=None, extra_body=None, schema=None, schema_name="drop_judge"):
+    """POST /chat/completions. Returns dict(obj, raw, latency, format_mode, logprobs).
+
+    Degrades gracefully on HTTP 400: json_schema -> json_object, then drops logprobs (some cloud APIs reject them).
+    Retries transient errors (timeouts, 429, 5xx) with exponential backoff. latency = time of the successful call.
+    """
+    if extra_body is not None and not isinstance(extra_body, dict):
+        raise ValueError("extra_body must be a mapping")
+    http = session or requests
+    content = [{"type": "image_url", "image_url": {"url": u}} for u in images] + [{"type": "text", "text": prompt}]
+    plans = []
+    for lp in ([True, False] if logprobs else [False]):
+        for mode in (["json_schema", "json_object"] if use_schema else ["json_object"]):
+            plans.append((mode, lp))
+    last = ""
+    for mode, lp in plans:
+        body = {**(extra_body or {}), "model": model, "messages": [{"role": "user", "content": content}],
+                "temperature": 0.0, "max_tokens": max_tokens}
+        body["response_format"] = ({"type": "json_schema",
+                                    "json_schema": {"name": schema_name, "schema": SCHEMA if schema is None else schema, "strict": True}}
+                                   if mode == "json_schema" else {"type": "json_object"})
+        body.pop("logprobs", None)
+        body.pop("top_logprobs", None)
+        if lp:
+            body["logprobs"] = True
+            body["top_logprobs"] = top_logprobs
+        for attempt in range(retries + 1):
+            t0 = time.perf_counter()
+            try:
+                resp = http.post(f"{base_url.rstrip('/')}/chat/completions", json=body, timeout=timeout,
+                                 headers={"Authorization": f"Bearer {api_key}"})
+            except requests.RequestException as e:
+                last = f"{type(e).__name__}: {e}"
+                if attempt < retries:
+                    time.sleep(2 ** attempt)
+                    continue
+                raise
+            dt = time.perf_counter() - t0
+            if resp.status_code in (429, 500, 502, 503, 504) and attempt < retries:
+                last = f"HTTP {resp.status_code}"
+                time.sleep(2 ** attempt)
+                continue
+            break
+        if resp.status_code == 400:
+            last = resp.text[:300]
+            continue  # try the next, more permissive plan
+        resp.raise_for_status()
+        choice = resp.json()["choices"][0]
+        text = choice["message"].get("content") or ""
+        lp_content = ((choice.get("logprobs") or {}).get("content")) if lp else None
+        try:
+            obj = _extract_json(text)
+        except (json.JSONDecodeError, AttributeError, TypeError):
+            obj = None
+        return {"obj": obj, "raw": text, "latency": dt, "format_mode": mode + ("+logprobs" if lp else ""),
+                "logprobs": lp_content}
+    raise RuntimeError(f"server rejected every request format: {last}")
+
+
+# ------------------------------------------------------------------------------------- validation / normalising
+def validate(obj):
+    """Validate a parsed VLM object against SCHEMA without needing the jsonschema package.
+
+    Returns (ok, reason, canonical). canonical uses internal labels (pv: yes/no/uncertain,
+    ground: suitable/unsuitable/uncertain); confidences are clamped to [0, 1]; reason is truncated to 300 chars.
+    """
+    if not isinstance(obj, dict):
+        return False, "not_json_object", None
+    missing = [k for k in SCHEMA["required"] if k not in obj]
+    if missing:
+        return False, f"missing:{','.join(missing)}", None
+    pv, gr, gt = obj["people_vehicle"], obj["ground"], obj["ground_type"]
+    if pv not in PV_WIRE:
+        return False, f"bad_people_vehicle:{str(pv)[:20]}", None
+    if gr not in GROUND_WIRE:
+        return False, f"bad_ground:{str(gr)[:20]}", None
+    if gt not in GROUND_TYPES:
+        gt = "other"  # tolerated in json_object fallback mode; does not affect the decision
+    confs = []
+    for k in ("pv_confidence", "ground_confidence"):
+        v = obj[k]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or math.isnan(float(v)):
+            return False, f"bad_{k}", None
+        confs.append(min(1.0, max(0.0, float(v))))
+    canon = {"people_vehicle": PV_WIRE[pv], "ground": GROUND_WIRE[gr], "ground_type": gt,
+             "pv_confidence": confs[0], "ground_confidence": confs[1], "reason": str(obj["reason"])[:300]}
+    return True, "ok", canon
+
+
+def option_probs(lp_content, raw_text, field, options):
+    """Probability of each enum option for `field`, read from the top-logprobs of the value's first token.
+
+    options: dict wire_value -> canonical label, first characters must be distinct.
+    Returns dict canonical -> prob (renormalised over the options seen), or None if not recoverable.
+    Works for raw or processed logprobs (vLLM --logprobs-mode); renormalisation removes the difference.
+    """
+    if not lp_content or not raw_text:
+        return None
+    toks = [t.get("token", "") for t in lp_content]
+    if "".join(toks) != raw_text:  # cannot align token offsets with the text (e.g. byte-level artefacts)
+        return None
+    m = re.search(r'"%s"\s*:\s*"' % re.escape(field), raw_text)
+    if not m:
+        return None
+    off, pos = m.end(), 0
+    for i, t in enumerate(toks):
+        if pos <= off < pos + len(t):
+            break
+        pos += len(t)
+    else:
+        return None
+    first = {w[0].lower(): c for w, c in options.items()}
+    entry = lp_content[i]
+    cands = list(entry.get("top_logprobs") or []) + [{"token": entry.get("token", ""), "logprob": entry.get("logprob")}]
+    mass, seen = {}, set()
+    for c in cands:
+        tok, lpv = c.get("token", ""), c.get("logprob")
+        if lpv is None or tok in seen:
+            continue
+        seen.add(tok)
+        s = tok.lstrip(' "\t\n').lower()
+        if not s or s[0] not in first:
+            continue
+        lab = first[s[0]]
+        mass[lab] = mass.get(lab, 0.0) + math.exp(float(lpv))
+    z = sum(mass.values())
+    if z <= 0:
+        return None
+    return {lab: round(mass.get(lab, 0.0) / z, 6) for lab in options.values()}
+
+
+# ------------------------------------------------------------------------------------ online decision (scalar)
+def pv_score(canon, p_pv, score="auto"):
+    """Score in [0,1] supporting the answer 'no' (higher = more confident there is nobody inside)."""
+    if canon is None:
+        return 0.0
+    if score in ("auto", "logprob") and p_pv:
+        return float(p_pv.get("no", 0.0))
+    if score == "logprob":
+        return 0.0
+    return canon["pv_confidence"] if canon["people_vehicle"] == "no" else 0.0
+
+
+def decide_pv(evidence, canon, mode, params, p_pv=None, score="auto", candidates=None, s_unv_extra=0.0):
+    """Scalar people_vehicle decision. Identical logic to the vectorised metrics.pv_decisions (unit-tested).
+
+    mode   : "rule" | "vlm" | "vlm_det"
+    params : t_in (rule), t_high (detector veto, vlm_det), t_ring (ring caution, None = off), c (VLM score threshold)
+    Returns "yes" | "no" | "uncertain".
+    """
+    s_in = max([e["conf"] for e in evidence if e["inside"]], default=0.0)
+    s_ring = max([e["conf"] for e in evidence if not e["inside"]], default=0.0)
+    t_ring = params.get("t_ring")
+    ring_hit = t_ring is not None and s_ring >= t_ring
+    if mode == "vlm_cv":
+        # Reference cv_scalar short-circuit order, including the explicit net=off branch.
+        if s_in >= params["t_high"]:
+            return "yes"
+        cands = candidates or []
+        def valid_probability(c):
+            p = c.get("p_yes")
+            return c.get("valid") is True and isinstance(p, (int, float)) and not isinstance(p, bool) and math.isfinite(p) and 0 <= p <= 1
+        if any(c["conf"] >= params["t_low"] and valid_probability(c) and c["p_yes"] >= params["c_v"] for c in cands):
+            return "yes"
+        s_unv = max(s_unv_extra, max((c["conf"] for c in cands if not valid_probability(c)), default=0.0))
+        # Evidence missing from the verification list is unverified, not safe.
+        represented = Counter((tuple(c["bbox"]), c["conf"]) for c in cands if "bbox" in c)
+        for e in evidence:
+            if not e["inside"]:
+                continue
+            key = (tuple(e["bbox"]), e["conf"])
+            if represented[key]:
+                represented[key] -= 1
+            else:
+                s_unv = max(s_unv, e["conf"])
+        if s_unv >= params["t_low"] and s_unv > 0:
+            return "uncertain"
+        if params.get("net") is None:
+            return "uncertain" if ring_hit else "no"
+        if canon is None:
+            return "uncertain"
+        if canon["people_vehicle"] == "yes":
+            return "yes"
+        if canon["people_vehicle"] == "no" and pv_score(canon, p_pv, score) >= params["net"] and not ring_hit:
+            return "no"
+        return "uncertain"
+    if mode == "rule":
+        if s_in >= params["t_in"]:
+            return "yes"
+        return "uncertain" if ring_hit else "no"
+    if mode == "vlm_det" and s_in >= params["t_high"]:
+        return "yes"
+    if canon is None:
+        return "uncertain"                                    # fail-closed
+    if canon["people_vehicle"] == "yes":
+        return "yes"
+    if canon["people_vehicle"] == "no" and pv_score(canon, p_pv, score) >= params.get("c", 0.0):
+        if mode == "vlm_det" and ring_hit:
+            return "uncertain"
+        return "no"
+    return "uncertain"
+
+
+def decide_ground(canon, p_ground=None, c_g=0.0, score="auto"):
+    if canon is None:
+        return "uncertain"
+    g = canon["ground"]
+    if g != "suitable":
+        return g
+    if score in ("auto", "logprob") and p_ground:
+        q = float(p_ground.get("suitable", 0.0))
+    elif score == "logprob":
+        q = 0.0
+    else:
+        q = canon["ground_confidence"]
+    return "suitable" if q >= c_g else "uncertain"
+
+
+def decide_verdict(pv, ground):
+    """drop = release, confirm = ask the operator, abort = do not release."""
+    if pv == "yes" or ground == "unsuitable":
+        return "abort"
+    if pv == "uncertain" or ground == "uncertain":
+        return "confirm"
+    return "drop"
+
+
+def judge_point(img_path, x, y, r, dets, cfg):
+    """Online scalar decision; default vlm_det, optional rule/vlm/vlm_cv modes."""
+    mode = cfg.get("mode", "vlm_det")
+    if mode not in ("rule", "vlm", "vlm_det", "vlm_cv"):
+        raise ValueError("unsupported online mode")
+    ev = evidence_for_point(dets, x, y, r, preserve_conf=mode == "vlm_cv")
+    rec = infer_point(img_path, x, y, r, ev, cfg)
+    pv = decide_pv(ev, rec["vlm"], mode, cfg["params"], rec["p_pv"], cfg.get("score", "auto"),
+                   candidates=rec["candidates"], s_unv_extra=rec["s_unv_extra"])
+    gr = decide_ground(rec["vlm"], rec["p_ground"], cfg.get("c_g", 0.0), cfg.get("score", "auto"))
+    return {**rec, "verdict": decide_verdict(pv, gr), "people_vehicle": pv, "ground": gr,
+            "latency_vlm": round(rec["latency"] or 0.0, 3)}
+
+
+def infer_point(img_path, x, y, r, evidence, cfg, session=None):
+    """Shared runner/online request stage; all crops reuse a single opened RGB image."""
+    from plateau.candidates import verify_candidates, select_candidates
+    mode = cfg.get("mode", "vlm_det")
+    order = cfg.get("schema_order", "reason_first")
+    k = cfg.get("cand_k", 3)
+    rec = {"evidence": evidence, "vlm": None, "valid": False, "invalid_reason": None,
+           "raw": None, "p_pv": None, "p_ground": None, "latency": None, "latency_render": 0.0,
+           "format_mode": None, "profile": cfg.get("profile"), "model": cfg.get("model"),
+           "model_revision": cfg.get("model_revision"), "schema_order": order,
+           "prompt_version": PROMPT_VERSION, "prompt_sha": prompt_sha(), "candidates": [],
+           "s_unv_extra": 0.0, "cand_k": k, "cand_size": cfg.get("cand_size", 448), "latency_cand_wall": 0.0}
+    if mode == "rule":
+        rec["model"] = None
+        return rec
+    start = time.perf_counter()
+    image = None
+    try:
+        with Image.open(img_path) as source:
+            image = source.convert("RGB")
+        boxes = [e["bbox"] for e in evidence] if cfg.get("draw_dets") and mode in ("vlm_det", "vlm_cv") else None
+        ov, zm = render_views(image, x, y, r, boxes=boxes)
+        views = {"both": [ov, zm], "overview": [ov], "zoom": [zm]}[cfg.get("views", "both")]
+        prompt = build_prompt(evidence, mode in ("vlm_det", "vlm_cv"), cfg.get("lang", "en"), schema_order=order)
+        if cfg.get("views", "both") != "both":
+            prompt = prompt.replace(PROMPT_EN[1], SINGLE_VIEW_EN)
+        rec["latency_render"] = time.perf_counter() - start
+        try:
+            res = call_vlm(cfg["base_url"], cfg["model"], views, prompt, api_key=cfg.get("api_key", "EMPTY"),
+                           timeout=cfg.get("timeout", 120), max_tokens=cfg.get("max_tokens", 384),
+                           logprobs=not cfg.get("no_logprobs", False), session=session,
+                           retries=cfg.get("retries", 2), extra_body=cfg.get("extra_body"), schema=build_schema(order))
+            ok, why, canon = validate(res["obj"])
+            rec.update(vlm=canon, valid=ok, invalid_reason=None if ok else why,
+                       raw=res["raw"], latency=res["latency"], format_mode=res["format_mode"])
+            if ok:
+                rec["p_pv"] = option_probs(res["logprobs"], res["raw"], "people_vehicle", PV_WIRE)
+                rec["p_ground"] = option_probs(res["logprobs"], res["raw"], "ground", GROUND_WIRE)
+        except Exception as exc:
+            rec["invalid_reason"] = f"error: {type(exc).__name__}: {exc}"[:200]
+        if mode == "vlm_cv":
+            rec["candidates"], rec["s_unv_extra"], rec["latency_cand_wall"] = verify_candidates(
+                cfg["base_url"], cfg["model"], image, evidence,
+                {**cfg, "session": session} if session is not None else cfg)
+    except Exception as exc:
+        rec.update(valid=False, vlm=None, invalid_reason=f"error: {type(exc).__name__}: {exc}"[:200])
+        if mode == "vlm_cv":
+            # Rendering failures must preserve ALL unverified evidence.
+            rec["s_unv_extra"] = max((e["conf"] for e in evidence if e["inside"]), default=0.0)
+    finally:
+        if image is not None:
+            image.close()
+    rec["latency_total"] = time.perf_counter() - start
+    return rec

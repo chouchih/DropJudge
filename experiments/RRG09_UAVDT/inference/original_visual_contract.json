@@ -1,0 +1,8 @@
+{
+  "route_lock_sha": "e6738cb6af40763123a2f4ac516fbd0f36484906b6d731e8e49a1f24dc629331",
+  "launch_sha": "39e8739492f3a258bf397bd3dd7602ce78966744228621c30dbbf955288d1510",
+  "source_sha": "1503b7947f115976d9a00032eab119f4bf2a346abd15f7c3fa7d1befdb7deb29",
+  "max_attempts": 9600,
+  "task_sha": "653f4d29813b789525474b29dd8ae4bf6ca0f05dc0ebcc92086373619f05c299",
+  "endpoint": "http://127.0.0.1:8000/v1"
+}

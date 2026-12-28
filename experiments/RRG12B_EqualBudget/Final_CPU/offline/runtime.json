@@ -1,0 +1,52 @@
+{
+  "actual_launch_command": [
+    "/var/tmp/DropJudge_RRG11E5_Run1/R1_compat/venv/bin/python",
+    "/var/tmp/DropJudge_RRG11E5_Run1/R1_compat/venv/bin/vllm",
+    "serve",
+    "/autodl-fs/data/DropJudge_RRG11E5_Assets.1uxFrMfY/qwen3vl_8b",
+    "--host",
+    "127.0.0.1",
+    "--port",
+    "8000",
+    "--served-model-name",
+    "qwen3vl_8b",
+    "--max-model-len",
+    "8192",
+    "--limit-mm-per-prompt",
+    "{\"image\":2,\"video\":0}",
+    "--revision",
+    "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+    "--tokenizer-revision",
+    "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+    "--code-revision",
+    "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b"
+  ],
+  "environment_allowlist": {
+    "CUDA_VISIBLE_DEVICES": "0",
+    "HF_HUB_DISABLE_TELEMETRY": "1",
+    "HF_HUB_OFFLINE": "1",
+    "TRANSFORMERS_OFFLINE": "1",
+    "VLLM_NO_USAGE_STATS": "1"
+  },
+  "historical_contract_source_sha256": "f4e1798561d9da46106557e9cddbd8f47d85dc6a0c7a1a57ed3796cb97178ef8",
+  "historical_sampling": "UAVDT actual command default generation_config auto",
+  "model": "qwen3vl_8b",
+  "model_identity_sha256": "aa3d536d23b752333a54992b221652b2847c4ae50028a06c35d9d406282275c6",
+  "read_probes": [
+    "/root/autodl-tmp/RRG11E/E1R_run1",
+    "/root/autodl-tmp/RRG11E/E1R_run1/review",
+    "/root/autodl-tmp/RRG11E/E1R_run1/review/FRAME_DIAGNOSTIC_QUEUE.csv",
+    "/root/autodl-tmp/RRG11E/e1r_transfer.oresvDSv",
+    "/root/autodl-tmp/RRG11E/exec_e1r",
+    "/root/autodl-tmp/RRG11E/native_audit",
+    "/root/autodl-tmp/RRG11E/selected400",
+    "/root/autodl-tmp/RRG11E/selected400/EVD4UAV",
+    "/root/autodl-tmp/RRG11E/selected400/EVD4UAV/mask_attribute.xml",
+    "/root/autodl-tmp/RRG11E/transfer.jC0VaODN",
+    "/root/autodl-tmp/RRG11E/transfer.jC0VaODN/DropJudge_RRG11E_EVD4UAV_Selected400_Originals_20261224.zip",
+    "/root/rrg11e3_custody_20261225",
+    "/root/rrg11e3_custody_20261225/PRIVATE_CUSTODY_BACKUP.zip"
+  ],
+  "revision": "0c351dd01ed87e9c1b53cbc748cba10e6187ff3b",
+  "vllm_version": "0.12.0"
+}
